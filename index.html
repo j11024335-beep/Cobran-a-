@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portal de Negociação | ZapCob</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body class="client-portal-body">
+
+    <div class="portal-wrapper">
+                <header class="portal-header">
+            <div class="brand"><i class="fab fa-whatsapp"></i> Zap<span>Cob</span></div>
+            <div class="header-actions" style="display: flex; align-items: center; gap: 1rem;">
+                <!-- NOVO BOTÃO ADMINISTRATIVO -->
+                <a href="admin.html" class="btn-admin-access" title="Acesso Interno">
+                    <i class="fas fa-user-shield"></i> <span>Área Restrita</span>
+                </a>
+                <span class="secure-badge"><i class="fas fa-shield-alt"></i> Ambiente Seguro</span>
+            </div>
+        </header>
+
+
+        <div id="portal-loading" class="portal-card text-center">
+            <p><i class="fas fa-spinner fa-spin"></i> Localizando seu contrato seguro...</p>
+        </div>
+
+        <div id="portal-content" class="hidden">
+            <section class="welcome-box">
+                <h2>Olá, <span id="cli-view-nome">...</span></h2>
+                <p>Verificamos que constam títulos em aberto vinculados ao seu CPF/CNPJ. Veja abaixo os detalhes e utilize nossa ferramenta para simular propostas de quitação.</p>
+            </section>
+
+            <h3>Seus Débitos Ativos</h3>
+            <div id="lista-debitos" class="debitos-list-holder">
+                </div>
+
+            <div class="portal-card deal-box">
+                <div class="deal-header">
+                    <i class="fas fa-handshake"></i>
+                    <div>
+                        <h3>Simulador de Acordo e Parcelamento</h3>
+                        <p>Escolha a melhor condição para o seu bolso e gere o termo</p>
+                    </div>
+                </div>
+                
+                <div class="deal-body">
+                    <div class="deal-total-display">
+                        <span>Valor Total Negociável</span>
+                        <h2 id="deal-total-val">R$ 0,00</h2>
+                    </div>
+
+                    <div class="f-group">
+                        <label for="select-parcelas">Opções de Parcelamento com Desconto Pontual:</label>
+                        <select id="select-parcelas">
+                            <option value="1">À Vista (1x) - Com 10% de Desconto</option>
+                            <option value="2">2x Sem Juros</option>
+                            <option value="3">3x Sem Juros</option>
+                            <option value="6">6x com Pequeno Acréscimo</option>
+                        </select>
+                    </div>
+
+                    <div id="resultado-simulacao" class="simulacao-feedback">
+                        </div>
+
+                    <button id="btn-fechar-acordo" class="btn btn-primary btn-block">
+                        <i class="fab fa-whatsapp"></i> Enviar Proposta para o Financeiro
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+    <script>
+        // Lógica do Portal de Negociação do Cliente
+        const params = new URLSearchParams(window.location.search);
+        const clienteIdUrl = params.get('id');
+
+        const clienteObj = getClientes().find(c => c.id === clienteIdUrl);
+        const cobrancasAberto = getCobrancas().filter(cb => cb.clienteId === clienteIdUrl && cb.status !== 'Pago');
+
+        if(!clienteObj || cobrancasAberto.length === 0) {
+            document.getElementById('portal-loading').innerHTML = `
+                <i class="fas fa-check-circle text-success" style="font-size:3rem"></i>
+                <h3 style="margin-top:1rem">Nenhuma pendência encontrada!</h3>
+                <p>Parabéns, você está em dia com suas obrigações financeiras.</p>
+            `;
+        } else {
+            document.getElementById('portal-loading').classList.add('hidden');
+            document.getElementById('portal-content').classList.remove('hidden');
+            
+            document.getElementById('cli-view-nome').innerText = clienteObj.nome;
+            
+            let dividaTotal = 0;
+            const listaDebitos = document.getElementById('lista-debitos');
+            
+            cobrancasAberto.forEach(cob => {
+                dividaTotal += cob.valor;
+                listaDebitos.innerHTML += `
+                    <div class="debito-item-card">
+                        <div class="deb-info">
+                            <strong>${cob.obs || 'Título Sem Especificação'}</strong>
+                            <span>Vencimento em: ${formatarData(cob.vencimento)}</span>
+                        </div>
+                        <div class="deb-val-badge">
+                            <span class="status-badge st-${cob.status.toLowerCase()}">${cob.status}</span>
+                            <h4>${formatarMoeda(cob.valor)}</h4>
+                        </div>
+                    </div>
+                `;
+            });
+
+            document.getElementById('deal-total-val').innerText = formatarMoeda(dividaTotal);
+
+            const selectParc = document.getElementById('select-parcelas');
+            const feedback = document.getElementById('resultado-simulacao');
+
+            function recalcularParcelas() {
+                const parcelas = parseInt(selectParc.value);
+                if(parcelas === 1) {
+                    const totalComDesconto = dividaTotal * 0.90;
+                    feedback.innerHTML = `<strong>Proposta à Vista:</strong> Benefício exclusivo aplicado. Total reduzido de ${formatarMoeda(dividaTotal)} para <b>${formatarMoeda(totalComDesconto)}</b>.`;
+                } else if(parcelas <= 3) {
+                    feedback.innerHTML = `<strong>Proposta Parcelada:</strong> Ficaria em <b>${parcelas}x de ${formatarMoeda(dividaTotal / parcelas)}</b> sem juros adicionais.`;
+                } else {
+                    const totalComJuros = dividaTotal * 1.05;
+                    feedback.innerHTML = `<strong>Proposta Flexível:</strong> Inclui juros administrativos. Total 5%: ${formatarMoeda(totalComJuros)} em <b>${parcelas}x de ${formatarMoeda(totalComJuros / parcelas)}</b>.`;
+                }
+            }
+
+            selectParc.addEventListener('change', recalcularParcelas);
+            recalcularParcelas();
+
+            document.getElementById('btn-fechar-acordo').addEventListener('click', () => {
+                const textoNegociacao = `Olá Equipe Financeira!\nEu sou o cliente ${clienteObj.nome} (Código: ${clienteObj.id}) e gostaria de formalizar meu acordo de pagamento conforme simulação feita no Portal.\n\nOpção Desejada: ${selectParc.options[selectParc.selectedIndex].text}\nResumo: ${feedback.innerText}\n\nPor favor, gerem o link/PIX para liquidação imediata.`;
+                
+                // O cliente clica e devolve a mensagem de acordo para a empresa (Defina o telefone fixo do financeiro abaixo)
+                const telEmpresa = "11999999999"; 
+                window.open(`https://wa.me/55${telEmpresa}?text=${encodeURIComponent(textoNegociacao)}`, '_blank');
+            });
+        }
+    </script>
+</body>
+</html>
